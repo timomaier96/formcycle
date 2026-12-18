@@ -199,6 +199,8 @@
     const els = zustand.elemente;
     liste.replaceChildren(...els.map(zeileBauen));
     $('bereich-liste').hidden = false;
+    $('bereich-email').hidden = false;
+    $('email-senden').disabled = $('email-programm').disabled = els.length === 0;
     $('exportleiste').hidden = false;
     $('leer').hidden = els.length > 0;
     $('export-auf').disabled = els.length === 0;
@@ -398,25 +400,32 @@
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   }
 
-  function exportieren(format) {
-    const els = zustand.elemente;
-    if (!els.length) return;
-    // Namen vor dem Export sicher eindeutig und gültig machen
+  /** Namen vor dem Export sicher eindeutig und gültig machen. */
+  function namenVorbereiten() {
     const vergeben = new Set();
-    for (const e of els) e.name = Namen.eindeutig(Namen.slug(e.name || e.beschriftung), vergeben);
+    for (const e of zustand.elemente) e.name = Namen.eindeutig(Namen.slug(e.name || e.beschriftung), vergeben);
     zeichnen();
+  }
 
+  /** Baut eine Export-Datei: { name, mime, daten } */
+  function exportDatei(format) {
+    const els = zustand.elemente;
     const basis = zustand.formularName || 'formular';
-    if (format === 'xdp') {
-      speichern(Xdp.erzeugen(els, basis), basis + '.xdp', 'application/vnd.adobe.xdp+xml');
-      hinweis(`„${basis}.xdp“ gespeichert. In Formcycle: Designer öffnen → Mehr → Import → Datei wählen, danach speichern.`);
-    } else if (format === 'liste') {
-      speichern(new TextEncoder().encode(nacharbeitsListe(els, basis)), basis + '-nacharbeit.txt', 'text/plain;charset=utf-8');
-      hinweis(`„${basis}-nacharbeit.txt“ gespeichert. Damit können Sie nach dem Import in Formcycle abhaken, was noch einzustellen ist.`);
-    } else {
-      speichern(Fpx.erzeugen(els, basis), basis + '.fpx', 'application/octet-stream');
-      hinweis(`„${basis}.fpx“ gespeichert. Hinweis: Das FPX-Format ist noch ein Entwurf und nicht bestätigt.`);
-    }
+    if (format === 'xdp') return { name: basis + '.xdp', mime: 'application/vnd.adobe.xdp+xml', daten: Xdp.erzeugen(els, basis) };
+    if (format === 'fpx') return { name: basis + '.fpx', mime: 'application/octet-stream', daten: Fpx.erzeugen(els, basis) };
+    return { name: basis + '-nacharbeit.txt', mime: 'text/plain;charset=utf-8', daten: new TextEncoder().encode(nacharbeitsListe(els, basis)) };
+  }
+
+  function exportieren(format) {
+    if (!zustand.elemente.length) return;
+    namenVorbereiten();
+    const d = exportDatei(format);
+    speichern(d.daten, d.name, d.mime);
+    hinweis({
+      xdp: `„${d.name}“ gespeichert. In Formcycle: Designer öffnen → Mehr → Import → Datei wählen, danach speichern.`,
+      fpx: `„${d.name}“ gespeichert. Hinweis: Das FPX-Format ist noch ein Entwurf und nicht bestätigt.`,
+      liste: `„${d.name}“ gespeichert. Damit können Sie nach dem Import in Formcycle abhaken, was noch einzustellen ist.`,
+    }[format]);
   }
 
   /** Liste zum Abhaken: was nach dem Import in Formcycle noch eingestellt werden muss. */
@@ -611,6 +620,72 @@
   });
 
   $('hinzufuegen').addEventListener('click', hinzufuegen);
+
+  // ---------- E-Mail versenden ----------
+  // Der Browser kann nicht selbst senden: Wir bauen eine fertige E-Mail (.eml), die Outlook als Entwurf öffnet.
+  const EMPFAENGER_SPEICHER = 'word-pdf-formcycle.empfaenger';
+  const emailAn = $('email-an'), emailFehler = $('email-fehler');
+  try { emailAn.value = localStorage.getItem(EMPFAENGER_SPEICHER) || ''; } catch { /* kein Speicher */ }
+
+  function emailFehlerZeigen(text) {
+    emailFehler.textContent = text;
+    emailAn.setAttribute('aria-invalid', text ? 'true' : 'false');
+    if (text) emailAn.focus();
+  }
+  emailAn.addEventListener('input', () => { if (emailFehler.textContent) emailFehlerZeigen(''); });
+
+  /** Prüft Adresse und Auswahl. Gibt { an, formate } zurück oder null (Fehler wird angezeigt). */
+  function emailVorbereiten() {
+    let an;
+    try { an = Email.adressen(emailAn.value); } catch (e) { emailFehlerZeigen(e.message); return null; }
+    const formate = ['xdp', 'fpx', 'liste'].filter(f => $('email-' + f).checked);
+    if (!formate.length) { emailFehlerZeigen('Bitte mindestens einen Anhang auswählen.'); return null; }
+    if (!zustand.elemente.length) { emailFehlerZeigen('Die Liste ist leer. Bitte zuerst eine Datei laden.'); return null; }
+    emailFehlerZeigen('');
+    try { localStorage.setItem(EMPFAENGER_SPEICHER, an.join(', ')); } catch { /* kein Speicher */ }
+    namenVorbereiten();
+    return { an, formate };
+  }
+
+  function emailTexte(dateien) {
+    const basis = zustand.formularName || 'formular';
+    const felder = zustand.elemente.filter(e => FELD_TYPEN.has(e.typ)).length;
+    const betreff = `Formcycle-Import: ${basis}`;
+    const text = [
+      'Hallo,',
+      '',
+      `anbei die Import-Dateien für das Formular „${basis}“ (${zustand.elemente.length} Elemente, davon ${felder} Eingabefelder):`,
+      '',
+      ...dateien.map(n => `- ${n}`),
+      '',
+      'Import in Formcycle: Designer öffnen → Mehr → Import → XDP-Datei wählen, danach speichern.',
+      'Hinweis: Das FPX-Format ist noch ein Entwurf und nicht mit einer echten Formcycle-Datei bestätigt.',
+      '',
+      'Erstellt mit „Word/PDF zu Formcycle“.',
+    ].join('\n');
+    return { betreff, text };
+  }
+
+  $('email-form').addEventListener('submit', e => {
+    e.preventDefault();
+    const v = emailVorbereiten();
+    if (!v) return;
+    const anhaenge = v.formate.map(exportDatei);
+    const { betreff, text } = emailTexte(anhaenge.map(a => a.name));
+    const name = `${zustand.formularName || 'formular'}-email.eml`;
+    speichern(Email.erzeugen({ an: v.an, betreff, text, anhaenge }), name, 'message/rfc822');
+    hinweis(`„${name}“ gespeichert. Öffnen Sie die Datei mit Doppelklick: Outlook zeigt die fertige E-Mail an ${v.an.join(', ')} mit ${anhaenge.length} ${anhaenge.length === 1 ? 'Anhang' : 'Anhängen'}. Dann auf „Senden“ klicken.`);
+  });
+
+  $('email-programm').addEventListener('click', () => {
+    const v = emailVorbereiten();
+    if (!v) return;
+    const anhaenge = v.formate.map(exportDatei);
+    for (const a of anhaenge) speichern(a.daten, a.name, a.mime);
+    const { betreff, text } = emailTexte(anhaenge.map(a => a.name));
+    location.href = Email.mailto(v.an, betreff, text + '\n\n(Bitte die heruntergeladenen Dateien noch anhängen.)');
+    hinweis(`Mail-Programm wird geöffnet. Die ${anhaenge.length === 1 ? 'Datei liegt' : `${anhaenge.length} Dateien liegen`} im Download-Ordner – bitte selbst an die E-Mail anhängen.`);
+  });
 
   // ---------- Namensregeln ----------
   const regelnDialog = $('regeln');

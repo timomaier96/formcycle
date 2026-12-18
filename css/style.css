@@ -526,3 +526,24 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .regeln .woerterbuch { margin-top: 12px; border: 1px solid var(--rand); }
 .regeln .woerterbuch td:last-child { width: auto; text-align: left; }
 .unsichtbar { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---------- E-Mail versenden ---------- */
+.email-text { margin: -6px 0 18px; color: var(--leise); font-size: 14px; max-width: 720px; }
+.email-form { display: grid; gap: 16px; max-width: 720px; }
+.email-zeile { display: flex; flex-direction: column; gap: 6px; }
+.email-label { font-weight: 650; font-size: 14px; }
+.email-eingabe {
+  font: inherit; font-size: 15px; height: 44px; padding: 0 14px;
+  border: 1px solid var(--rand-stark); border-radius: var(--radius-klein); background: #fff;
+}
+.email-eingabe:focus { outline: 3px solid rgba(59, 91, 219, .25); border-color: var(--akzent); }
+.email-eingabe[aria-invalid="true"] { border-color: var(--schlecht); background: var(--schlecht-hell); }
+.email-tipp { font-size: 12.5px; color: var(--sehr-leise); }
+.email-fehler { font-size: 13px; color: var(--schlecht); font-weight: 600; }
+.email-fehler:empty { display: none; }
+.email-anhaenge { border: none; margin: 0; padding: 0; display: flex; gap: 18px; flex-wrap: wrap; }
+.email-anhaenge legend { font-weight: 650; font-size: 14px; padding: 0; margin-bottom: 8px; }
+.email-anhaenge label { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
+.email-anhaenge input { width: 17px; height: 17px; margin: 0; accent-color: var(--akzent); }
+.email-knoepfe { display: flex; gap: 10px; flex-wrap: wrap; }
+.email-knoepfe .knopf { height: 44px; }

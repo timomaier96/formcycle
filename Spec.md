@@ -52,7 +52,12 @@ So muss man das Formular in Formcycle nicht von Grund auf nachbauen.
    - **Reihenfolge:** von Hand vergeben > gemerkte Regel > Wörterbuch > Feldname aus der Vorlage > aus der Beschriftung gebildet. Nichtssagende Feldnamen aus PDFs („Text12“, „Kontrollkästchen3“, „Gruppe1“) werden nicht übernommen.
    - In der Liste zeigt ein farbiger Strich am Namen die Herkunft (blau = Wörterbuch, grün = gemerkte Regel, lila = von Hand).
    - Regeln als Datei sichern und wieder einlesen; einzelne oder alle Regeln löschen.
-8. **Fehlermeldungen:** Klare Meldung, wenn eine Datei nicht gelesen werden kann (z. B. gescanntes PDF, falsches Format, beschädigte Datei).
+8. **E-Mail versenden:** Eingabefeld für die Empfänger-Adresse (mehrere mit Komma), Auswahl der Anhänge (XDP, FPX, Nacharbeits-Liste) und Knopf „E-Mail versenden“.
+   - Die App erstellt eine fertige E-Mail-Datei (`<name>-email.eml`) mit Empfänger, Betreff, kurzem Text und den Anhängen. Outlook (klassisch) öffnet sie per Doppelklick als Entwurf; der Nutzer klickt auf „Senden“.
+   - Knopf „Anderes Mail-Programm“: öffnet das Standard-Mail-Programm mit Empfänger, Betreff und Text (mailto) und lädt die Dateien herunter; der Nutzer hängt sie selbst an.
+   - Adressen werden streng geprüft (kein Leerzeichen, kein Zeilenumbruch). Die zuletzt benutzte Adresse merkt sich der Browser.
+   - **Grenze:** Eine reine Browser-App ohne Server kann E-Mails nicht selbst abschicken. Dafür bräuchte sie einen Mail-Server mit Zugangsdaten – das ist nach den Projektregeln ausgeschlossen.
+9. **Fehlermeldungen:** Klare Meldung, wenn eine Datei nicht gelesen werden kann (z. B. gescanntes PDF, falsches Format, beschädigte Datei).
 
 ### Soll
 
@@ -70,6 +75,7 @@ So muss man das Formular in Formcycle nicht von Grund auf nachbauen.
 - Mehrere Dateien auf einmal.
 - Speichern des Bearbeitungsstands zwischen zwei Sitzungen.
 - Direktes Hochladen nach Formcycle.
+- E-Mails direkt aus der App abschicken (ohne Mail-Programm) – braucht einen Server mit Zugangsdaten.
 
 ## 4. Daten
 
@@ -134,4 +140,5 @@ Die App ist fertig, wenn alle Punkte erfüllt sind:
 10. Der Code nutzt keine externen Bibliotheken und lädt nichts aus dem Internet.
 11. Eine .docx mit den Feldern „E-Mail“, „Telefon“, „PLZ“, „Anzahl Personen“, „Betrag in Euro“ und „Uhrzeit“ liefert diese Felder mit dem passenden Datentyp. Die Vorschau zeigt passende Eingaben (E-Mail, Telefon, Zahl, Uhrzeit). Die Nacharbeits-Liste nennt jedes dieser Felder.
 12. Namen ändern und Typ wechseln wird gemerkt und nach dem Neuladen der Seite bei derselben Beschriftung angewendet. Präfix ein/aus ändert die Namen in der Liste sofort. Regeln sichern, alle löschen und wieder einlesen ergibt denselben Stand.
-13. Offener Punkt: Der Import der FPX-Datei in Formcycle wird getestet. Wenn er fehlschlägt, ist das kein Fehler dieser Runde, sondern ein Auftrag für die nächste Runde (mit Beispiel-FPX).
+13. Bei „E-Mail versenden“ mit gültiger Adresse entsteht eine .eml-Datei, deren Anhänge genau den heruntergeladenen Export-Dateien entsprechen. Ungültige Adressen (leer, ohne @, mit Leerzeichen oder Zeilenumbruch) werden mit einer Meldung abgelehnt.
+14. Offener Punkt: Der Import der FPX-Datei in Formcycle wird getestet. Wenn er fehlschlägt, ist das kein Fehler dieser Runde, sondern ein Auftrag für die nächste Runde (mit Beispiel-FPX).

@@ -71,6 +71,33 @@
       <ol id="liste" class="liste"></ol>
       <p id="leer" class="leer" hidden>Die Liste ist leer. Fügen Sie ein Element hinzu oder laden Sie eine Datei.</p>
     </section>
+    <section id="bereich-email" class="karte" aria-labelledby="t-email" hidden>
+      <h2 id="t-email" class="abschnitt"><span class="nr">3</span>E-Mail versenden</h2>
+      <p class="email-text">Schickt die Import-Dateien an eine E-Mail-Adresse. Die App erstellt eine fertige E-Mail mit Anhängen. Öffnen Sie sie mit Doppelklick in Outlook und klicken Sie dort auf <strong>Senden</strong>.</p>
+      <form id="email-form" class="email-form" novalidate>
+        <div class="email-zeile">
+          <label for="email-an" class="email-label">E-Mail-Adresse des Empfängers</label>
+          <input type="email" id="email-an" class="email-eingabe" autocomplete="email" spellcheck="false" multiple
+                 placeholder="name@beispiel.de" aria-describedby="email-fehler email-tipp">
+          <span id="email-tipp" class="email-tipp">Mehrere Empfänger mit Komma trennen.</span>
+          <span id="email-fehler" class="email-fehler" role="alert"></span>
+        </div>
+        <fieldset class="email-anhaenge">
+          <legend>Anhänge</legend>
+          <label><input type="checkbox" id="email-xdp" checked> XDP-Datei <span class="abzeichen gut">empfohlen</span></label>
+          <label><input type="checkbox" id="email-fpx" checked> FPX-Datei <span class="abzeichen warnung">Entwurf</span></label>
+          <label><input type="checkbox" id="email-liste"> Nacharbeits-Liste</label>
+        </fieldset>
+        <div class="email-knoepfe">
+          <button type="submit" id="email-senden" class="knopf haupt">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7Z"/></svg>E-Mail versenden
+          </button>
+          <button type="button" id="email-programm" class="knopf geist" title="Öffnet Ihr Standard-Mail-Programm. Die Dateien werden heruntergeladen und müssen selbst angehängt werden.">
+            Anderes Mail-Programm
+          </button>
+        </div>
+      </form>
+    </section>
   </main>
 
   <div id="exportleiste" class="exportleiste" hidden>
@@ -198,6 +225,7 @@
   <script src="js/regeln.js"></script>
   <script src="js/fpx.js"></script>
   <script src="js/xdp.js"></script>
+  <script src="js/email.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
