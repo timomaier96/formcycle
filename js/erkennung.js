@@ -1,7 +1,8 @@
 'use strict';
 /*
  * Macht aus Zeilen (von Docx oder Pdf) eine Liste von Formular-Elementen.
- * Element: { id, typ, beschriftung, name, nameManuell, pflicht, optionen, datentyp, datentypManuell }
+ * Element: { id, typ, beschriftung, name, nameHerkunft, pflicht, optionen, datentyp, datentypManuell }
+ * nameHerkunft: vorlage (Feldname aus der Datei), beschriftung, auto (Texte/Überschriften); später auch standard, gelernt, hand
  * Typen: ueberschrift, text, textfeld, textbereich, checkbox, datum, auswahl, radio (Optionsfelder)
  * Datentypen (nur bei Textfeld): '' (Text), email, telefon, plz, zahl, betrag, uhrzeit
  */
@@ -54,7 +55,7 @@ const Erkennung = (() => {
     const els = [];
     let id = 0;
     const neu = (typ, beschriftung, zeile, extra = {}) => ({
-      id: ++id, typ, beschriftung, name: '', nameManuell: false, pflicht: false, optionen: [],
+      id: ++id, typ, beschriftung, name: '', nameHerkunft: 'beschriftung', pflicht: false, optionen: [],
       datentyp: '', datentypManuell: false, _zeile: zeile, ...extra,
     });
 
@@ -179,9 +180,9 @@ const Erkennung = (() => {
     const zaehler = { ueberschrift: 0, text: 0 };
     for (const e of els) {
       let basis;
-      if (e._technisch) { basis = Namen.slug(e._technisch); e.nameManuell = true; }
+      if (e._technisch) { basis = Namen.slug(e._technisch); e.nameHerkunft = 'vorlage'; e.nameVorlage = basis; }
       else if (FELD_TYPEN.has(e.typ)) basis = Namen.slug(e.beschriftung);
-      else basis = e.typ + '_' + ++zaehler[e.typ];
+      else { basis = e.typ + '_' + ++zaehler[e.typ]; e.nameHerkunft = 'auto'; }
       e.name = Namen.eindeutig(basis, vergeben);
       // 7. Datentyp für Textfelder (nach der Beschriftung, sonst nach dem technischen Namen aus der Vorlage)
       if (e.typ === 'textfeld') e.datentyp = datentypRaten(e.beschriftung, e._technisch || '');

@@ -475,3 +475,54 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---------- Namensherkunft in der Liste ---------- */
+.kopf-knoepfe { display: flex; gap: 8px; flex-wrap: wrap; }
+.zeile input.name[data-herkunft="standard"] { box-shadow: inset 3px 0 0 #2563eb; }
+.zeile input.name[data-herkunft="gelernt"] { box-shadow: inset 3px 0 0 var(--gut); }
+.zeile input.name[data-herkunft="hand"] { box-shadow: inset 3px 0 0 #7c3aed; }
+.name-chip::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: var(--farbe); }
+.name-chip[data-herkunft="standard"] { --farbe: #2563eb; }
+.name-chip[data-herkunft="gelernt"] { --farbe: var(--gut); }
+
+/* ---------- Fenster Namensregeln ---------- */
+.regeln { width: min(760px, 94vw); height: auto; max-height: 90vh; }
+.regeln-flaeche { flex: 1; min-height: 0; overflow: auto; padding: 8px 24px 24px; }
+.regeln-teil { padding: 18px 0; border-bottom: 1px solid var(--rand); }
+.regeln-teil:last-child { border-bottom: none; }
+.regeln-teil h3 { margin: 0 0 10px; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+.regeln-zahl:not(:empty) {
+  padding: 1px 8px; border-radius: 999px; background: var(--gut-hell); color: var(--gut); font-size: 12px;
+}
+.regeln-klein { margin: 8px 0 0; font-size: 13px; color: var(--leise); }
+.regeln code { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; background: #f1f3f9; padding: 1px 5px; border-radius: 4px; }
+
+.schalter-zeile { display: flex; align-items: center; gap: 10px; cursor: pointer; font-size: 14px; }
+.schalter input {
+  appearance: none; width: 36px; height: 20px; border-radius: 999px; margin: 0; display: block;
+  background: #d5dae5; position: relative; cursor: pointer; transition: background .2s;
+}
+.schalter input::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); transition: transform .2s;
+}
+.schalter input:checked { background: var(--akzent); }
+.schalter input:checked::after { transform: translateX(16px); }
+.schalter input:focus-visible { outline: 3px solid rgba(59, 91, 219, .35); outline-offset: 2px; }
+
+.regeln-tabelle-rahmen { margin-top: 12px; border: 1px solid var(--rand); border-radius: var(--radius-klein); max-height: 280px; overflow: auto; }
+.regeln-tabelle { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.regeln-tabelle th {
+  position: sticky; top: 0; background: #f8f9fc; text-align: left; font-size: 11.5px; text-transform: uppercase;
+  letter-spacing: .05em; color: var(--sehr-leise); padding: 8px 12px; font-weight: 700;
+}
+.regeln-tabelle td { padding: 6px 12px; border-top: 1px solid var(--rand); vertical-align: middle; }
+.regel-beschriftung { max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.regeln-tabelle td:last-child { width: 44px; text-align: right; }
+.regeln-leer { margin: 0; padding: 14px 12px; color: var(--sehr-leise); font-size: 13.5px; }
+.regeln-knoepfe { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.regeln-knoepfe .knopf, .kopf-knoepfe .knopf { height: 40px; }
+.regeln details summary { cursor: pointer; font-weight: 650; font-size: 15px; }
+.regeln .woerterbuch { margin-top: 12px; border: 1px solid var(--rand); }
+.regeln .woerterbuch td:last-child { width: auto; text-align: left; }
+.unsichtbar { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

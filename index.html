@@ -55,9 +55,14 @@
     <section id="bereich-liste" class="karte" aria-labelledby="t-liste" hidden>
       <div class="liste-kopf">
         <h2 id="t-liste" class="abschnitt"><span class="nr">2</span>Elemente prüfen und bearbeiten</h2>
-        <button type="button" id="hinzufuegen" class="knopf zweit">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Element hinzufügen
-        </button>
+        <div class="kopf-knoepfe">
+          <button type="button" id="regeln-auf" class="knopf geist">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M4 17h6M18 7h2M14 17h6"/><circle cx="16" cy="7" r="2"/><circle cx="12" cy="17" r="2"/></svg>Namensregeln
+          </button>
+          <button type="button" id="hinzufuegen" class="knopf zweit">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Element hinzufügen
+          </button>
+        </div>
       </div>
       <div id="zaehler" class="zaehler"></div>
       <div class="spalten" aria-hidden="true">
@@ -133,12 +138,64 @@
     </div>
   </dialog>
 
+  <dialog id="regeln" class="vorschau regeln" aria-labelledby="regeln-kopf">
+    <div class="vorschau-leiste">
+      <div>
+        <strong id="regeln-kopf">Namensregeln</strong>
+        <span class="vorschau-hinweis">Legt fest, welche technischen Namen die Felder bekommen. Alles bleibt in diesem Browser.</span>
+      </div>
+      <button type="button" id="regeln-zu" class="icon hell" aria-label="Namensregeln schließen" title="Schließen">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <div class="regeln-flaeche">
+      <section class="regeln-teil">
+        <h3>Präfix je Feldtyp</h3>
+        <label class="schalter-zeile">
+          <span class="schalter"><input type="checkbox" id="praefix" role="switch"></span>
+          <span>Präfix vor jeden Feldnamen setzen, z. B. <code>tf_vorname</code></span>
+        </label>
+        <p class="regeln-klein" id="praefix-liste"></p>
+      </section>
+
+      <section class="regeln-teil">
+        <h3>Gemerkte Regeln <span id="regeln-anzahl" class="regeln-zahl"></span></h3>
+        <p class="regeln-klein">Ändern Sie in der Liste einen technischen Namen oder wechseln zwischen Textfeld, Textbereich, Datum und Datentyp, merkt sich die App das für diese Beschriftung. Gemerkte Regeln gehen vor das Wörterbuch.</p>
+        <div class="regeln-tabelle-rahmen">
+          <table class="regeln-tabelle">
+            <thead><tr><th>Beschriftung</th><th>Name</th><th>Typ</th><th><span class="unsichtbar">Löschen</span></th></tr></thead>
+            <tbody id="regeln-liste"></tbody>
+          </table>
+          <p id="regeln-leer" class="regeln-leer">Noch keine Regeln gemerkt.</p>
+        </div>
+        <div class="regeln-knoepfe">
+          <button type="button" id="regeln-sichern" class="knopf zweit">Als Datei sichern</button>
+          <button type="button" id="regeln-laden" class="knopf zweit">Datei einlesen</button>
+          <input type="file" id="regeln-datei" accept=".json,application/json" hidden>
+          <button type="button" id="regeln-leeren" class="knopf geist">Alle löschen</button>
+        </div>
+        <p class="regeln-klein">Tipp: Sichern Sie die Regeln ab und zu als Datei. Wenn der Browser-Speicher gelöscht wird, können Sie sie so wieder einlesen.</p>
+      </section>
+
+      <section class="regeln-teil">
+        <details>
+          <summary>Wörterbuch: <span id="woerterbuch-anzahl"></span> fest eingebaute Standardnamen</summary>
+          <table class="regeln-tabelle woerterbuch">
+            <thead><tr><th>Beschriftung (Beispiele)</th><th>Name</th></tr></thead>
+            <tbody id="woerterbuch"></tbody>
+          </table>
+        </details>
+      </section>
+    </div>
+  </dialog>
+
   <script src="js/gemeinsam.js"></script>
   <script src="js/zip.js"></script>
   <script src="js/docx.js"></script>
   <script src="js/krypto.js"></script>
   <script src="js/pdf.js"></script>
   <script src="js/erkennung.js"></script>
+  <script src="js/regeln.js"></script>
   <script src="js/fpx.js"></script>
   <script src="js/xdp.js"></script>
   <script src="js/app.js"></script>

@@ -85,7 +85,10 @@
   let hinweisZeit;
   function hinweis(text) {
     let t = document.querySelector('.toast');
-    if (!t) { t = h('div', { class: 'toast', role: 'status' }); document.body.append(t); }
+    if (!t) t = h('div', { class: 'toast', role: 'status' });
+    // In einem offenen Fenster (Dialog) muss der Hinweis darin liegen, sonst ist er verdeckt
+    const ort = document.querySelector('dialog[open]') || document.body;
+    if (t.parentNode !== ort) ort.append(t);
     t.textContent = text;
     t.classList.add('sichtbar');
     clearTimeout(hinweisZeit);
@@ -141,6 +144,7 @@
       await pause(450);
       const elemente = Erkennung.erkennen(zeilen);
       if (!elemente.length) throw new LeseFehler('Im Dokument wurden keine Inhalte gefunden.');
+      const ausRegeln = Regeln.anwenden(elemente);
       schritt('erkennen', 'fertig');
 
       aktuell = 'fertig';
@@ -151,7 +155,11 @@
       zustand.naechsteId = Math.max(...elemente.map(e => e.id)) + 1;
       zustand.formularName = datei.name.replace(/\.[^.]+$/, '') || 'formular';
       const felder = elemente.filter(e => FELD_TYPEN.has(e.typ)).length;
-      meldung(`${elemente.length} Elemente erkannt, davon ${felder} Eingabefelder. Bitte prüfen und bei Bedarf anpassen.`, 'info');
+      const namen = [
+        ausRegeln.standard && `${ausRegeln.standard} aus dem Wörterbuch`,
+        ausRegeln.gelernt && `${ausRegeln.gelernt} aus Ihren gemerkten Regeln`,
+      ].filter(Boolean);
+      meldung(`${elemente.length} Elemente erkannt, davon ${felder} Eingabefelder${namen.length ? ` (Namen: ${namen.join(', ')})` : ''}. Bitte prüfen und bei Bedarf anpassen.`, 'info');
       zeichnen();
       $('bereich-liste').scrollIntoView({ behavior: 'smooth', block: 'start' });
     } catch (e) {
@@ -163,6 +171,23 @@
     } finally {
       zustand.beschaeftigt = false;
     }
+  }
+
+  // ---------- Namensherkunft und Lernen ----------
+  const HERKUNFT = {
+    standard: 'Standardname aus dem Wörterbuch',
+    gelernt: 'Name aus Ihren gemerkten Regeln',
+    vorlage: 'Feldname aus der Vorlage-Datei',
+    hand: 'Von Hand vergeben',
+    beschriftung: 'Aus der Beschriftung gebildet',
+  };
+  const herkunftText = el =>
+    `Technischer Name in Formcycle (nur a–z, 0–9 und _)${HERKUNFT[el.nameHerkunft] ? ` · ${HERKUNFT[el.nameHerkunft]}` : ''}`;
+
+  function gemerkt(regel, was) {
+    hinweis(Regeln.speicherOk
+      ? `Gemerkt: ${was} für „${regel.beschriftung}“. Gilt ab der nächsten Datei. Ändern unter „Namensregeln“.`
+      : 'Hinweis: Der Browser erlaubt kein Speichern. Die Regel gilt nur, bis die Seite geschlossen wird.');
   }
 
   // ---------- Liste zeichnen ----------
@@ -197,14 +222,17 @@
     const typWahl = h('select', {
       class: 'typ', 'aria-label': 'Typ und Datentyp',
       onchange: () => {
-        const warFeld = FELD_TYPEN.has(el.typ);
+        const alterTyp = el.typ;
         const [typ, datentyp = ''] = typWahl.value.split(':');
         el.typ = typ;
         if (typ === 'textfeld') { el.datentyp = datentyp; el.datentypManuell = true; } else el.datentyp = '';
         if (!FELD_TYPEN.has(el.typ)) el.pflicht = false;
-        // Aus Text wird Feld: sprechenden Namen aus der Beschriftung bilden
-        if (!warFeld && FELD_TYPEN.has(el.typ) && !el.nameManuell) {
-          el.name = Namen.eindeutig(Namen.slug(el.beschriftung), andereNamen(el));
+        // Feldname neu vorschlagen (Präfix hängt vom Typ ab), außer er wurde von Hand vergeben
+        if (FELD_TYPEN.has(el.typ) && el.nameHerkunft !== 'hand') namenVorschlagen(el);
+        // Wechsel zwischen Textfeld, Textbereich und Datum (oder Datentyp) für diese Beschriftung merken
+        if (Regeln.LERN_TYPEN.has(alterTyp) && Regeln.LERN_TYPEN.has(el.typ)) {
+          const regel = Regeln.merken(el.beschriftung, { typ: el.typ, datentyp: el.datentyp });
+          if (regel) gemerkt(regel, `Typ „${typText(el)}“`);
         }
         zeichnen({ id: el.id, wo: '.typ' });
       },
@@ -219,13 +247,28 @@
     const nameFeld = h('input', {
       type: 'text', class: 'name', value: el.name, spellcheck: false,
       'aria-label': 'Technischer Name',
-      title: 'Technischer Name in Formcycle (nur a–z, 0–9 und _)',
-      oninput: () => { el.name = nameFeld.value; el.nameManuell = true; },
+      'data-herkunft': el.nameHerkunft || '',
+      title: herkunftText(el),
+      oninput: () => { el.name = nameFeld.value; el.nameHerkunft = 'hand'; },
       onchange: () => {
-        el.name = Namen.eindeutig(Namen.slug(nameFeld.value), andereNamen(el));
+        const gewuenscht = Namen.slug(nameFeld.value);
+        el.name = Namen.eindeutig(gewuenscht, andereNamen(el));
         nameFeld.value = el.name;
+        nameFeld.dataset.herkunft = 'hand';
+        nameFeld.title = herkunftText(el);
+        // Namen für diese Beschriftung merken (nur bei Eingabefeldern)
+        if (FELD_TYPEN.has(el.typ)) {
+          const regel = Regeln.merken(el.beschriftung, { name: gewuenscht });
+          if (regel) gemerkt(regel, `Name „${regel.name}“`);
+        }
+        zaehlen();
       },
     });
+    function namenVorschlagen(e) {
+      const v = Regeln.vorschlag(e, e.nameVorlage);
+      e.name = Namen.eindeutig(Regeln.mitPraefix(v.basis, e.typ), andereNamen(e));
+      e.nameHerkunft = v.herkunft;
+    }
 
     const beschriftung = h('input', {
       type: 'text', class: 'beschriftung', value: el.beschriftung,
@@ -233,9 +276,13 @@
       oninput: () => {
         el.beschriftung = beschriftung.value;
         beschriftung.title = beschriftung.value;
-        if (!el.nameManuell && FELD_TYPEN.has(el.typ)) {
-          el.name = Namen.eindeutig(Namen.slug(beschriftung.value), andereNamen(el));
+        if (el.nameHerkunft !== 'hand' && FELD_TYPEN.has(el.typ)) {
+          const vorher = el.nameHerkunft;
+          namenVorschlagen(el);
           nameFeld.value = el.name;
+          nameFeld.dataset.herkunft = el.nameHerkunft;
+          nameFeld.title = herkunftText(el);
+          if (vorher !== el.nameHerkunft) zaehlen();
         }
         // Datentyp passt sich der Beschriftung an, solange er nicht von Hand gewählt wurde
         if (el.typ === 'textfeld' && !el.datentypManuell) {
@@ -297,6 +344,14 @@
       $('zaehler').append(h('span', { class: 'chip', style: '--farbe: var(--t-textfeld)', title: 'Textfelder mit erkanntem Datentyp (E-Mail, Telefon, PLZ, Zahl, Betrag, Uhrzeit)' },
         icon('zahl'), `davon ${mitDatentyp} mit Datentyp`));
     }
+    const herkunft = { standard: 0, gelernt: 0 };
+    for (const e of els) if (FELD_TYPEN.has(e.typ) && e.nameHerkunft in herkunft) herkunft[e.nameHerkunft]++;
+    if (herkunft.standard) {
+      $('zaehler').append(h('span', { class: 'chip name-chip', 'data-herkunft': 'standard', title: HERKUNFT.standard }, `${herkunft.standard} ${herkunft.standard === 1 ? "Standardname" : "Standardnamen"}`));
+    }
+    if (herkunft.gelernt) {
+      $('zaehler').append(h('span', { class: 'chip name-chip', 'data-herkunft': 'gelernt', title: HERKUNFT.gelernt }, `${herkunft.gelernt} ${herkunft.gelernt === 1 ? "Name" : "Namen"} aus Regeln`));
+    }
     const felder = els.filter(e => FELD_TYPEN.has(e.typ)).length;
     $('export-anzahl').textContent = `${els.length} Elemente · ${felder} Eingabefelder`;
     $('export-name').textContent = zustand.formularName ? `Formular „${zustand.formularName}“` : '';
@@ -323,9 +378,9 @@
   function hinzufuegen() {
     const el = {
       id: zustand.naechsteId++, typ: 'textfeld', beschriftung: 'Neues Feld',
-      name: '', nameManuell: false, pflicht: false, optionen: [], datentyp: '', datentypManuell: false,
+      name: '', nameHerkunft: 'beschriftung', pflicht: false, optionen: [], datentyp: '', datentypManuell: false,
     };
-    el.name = Namen.eindeutig('neues_feld', andereNamen(el));
+    el.name = Namen.eindeutig(Regeln.mitPraefix('neues_feld', el.typ), andereNamen(el));
     zustand.elemente.push(el);
     zeichnen({ id: el.id, wo: '.beschriftung', markieren: true });
     const feld = liste.querySelector(`[data-id="${el.id}"] .beschriftung`);
@@ -556,4 +611,81 @@
   });
 
   $('hinzufuegen').addEventListener('click', hinzufuegen);
+
+  // ---------- Namensregeln ----------
+  const regelnDialog = $('regeln');
+  const TYP_NAME = Object.fromEntries(TYPEN);
+
+  /** Namen der aktuellen Liste nach geänderten Regeln neu vergeben (von Hand vergebene bleiben). */
+  function listeNachRegeln(mitTypen = false) {
+    if (!zustand.elemente.length) return;
+    if (mitTypen) Regeln.anwenden(zustand.elemente); else Regeln.namenNeu(zustand.elemente);
+    zeichnen();
+  }
+
+  function regelnZeichnen() {
+    $('praefix').checked = Regeln.praefix;
+    $('praefix-liste').textContent = Object.entries(Regeln.PRAEFIX)
+      .map(([typ, p]) => `${p} ${TYP_NAME[typ]}`).join(' · ');
+
+    const regeln = Regeln.liste();
+    $('regeln-anzahl').textContent = regeln.length ? String(regeln.length) : '';
+    $('regeln-leer').hidden = regeln.length > 0;
+    $('regeln-leeren').disabled = regeln.length === 0;
+    $('regeln-sichern').disabled = regeln.length === 0 && !Regeln.praefix;
+    $('regeln-liste').replaceChildren(...regeln.map(r => h('tr', {},
+      h('td', { class: 'regel-beschriftung', title: r.beschriftung }, r.beschriftung),
+      h('td', {}, r.name ? h('code', {}, r.name) : '–'),
+      h('td', {}, r.typ ? (r.typ === 'textfeld' && r.datentyp ? `Textfeld · ${DATENTYP_NAME[r.datentyp]}` : TYP_NAME[r.typ]) : '–'),
+      h('td', {}, h('button', {
+        type: 'button', class: 'icon loeschen', 'aria-label': `Regel für „${r.beschriftung}“ löschen`, title: 'Regel löschen',
+        onclick: () => { Regeln.entfernen(r.key); regelnZeichnen(); listeNachRegeln(); },
+      }, icon('loeschen'))),
+    )));
+
+    $('woerterbuch-anzahl').textContent = String(Regeln.WOERTERBUCH.length);
+    if (!$('woerterbuch').children.length) {
+      $('woerterbuch').replaceChildren(...Regeln.WOERTERBUCH.map(([name, , beispiele]) =>
+        h('tr', {}, h('td', {}, beispiele), h('td', {}, h('code', {}, name)))));
+    }
+  }
+
+  $('regeln-auf').addEventListener('click', () => { regelnZeichnen(); regelnDialog.showModal(); });
+  $('regeln-zu').addEventListener('click', () => regelnDialog.close());
+  regelnDialog.addEventListener('click', e => { if (e.target === regelnDialog) regelnDialog.close(); });
+
+  $('praefix').addEventListener('change', () => {
+    Regeln.praefixSetzen($('praefix').checked);
+    regelnZeichnen();
+    listeNachRegeln();
+    hinweis(Regeln.praefix ? 'Präfix eingeschaltet. Die Feldnamen in der Liste wurden angepasst.' : 'Präfix ausgeschaltet. Die Feldnamen in der Liste wurden angepasst.');
+  });
+
+  $('regeln-leeren').addEventListener('click', () => {
+    if (!confirm('Alle gemerkten Regeln löschen? Tipp: Vorher „Als Datei sichern“.')) return;
+    Regeln.alleLoeschen();
+    regelnZeichnen();
+    listeNachRegeln();
+  });
+
+  $('regeln-sichern').addEventListener('click', () => {
+    speichern(new TextEncoder().encode(Regeln.exportieren()), 'formcycle-namensregeln.json', 'application/json');
+    hinweis('„formcycle-namensregeln.json“ gespeichert.');
+  });
+
+  $('regeln-laden').addEventListener('click', () => $('regeln-datei').click());
+  $('regeln-datei').addEventListener('change', async () => {
+    const datei = $('regeln-datei').files[0];
+    $('regeln-datei').value = '';
+    if (!datei) return;
+    try {
+      if (datei.size > 2_000_000) throw new LeseFehler('Die Datei ist zu groß für eine Regel-Datei.');
+      const anzahl = Regeln.importieren(await datei.text());
+      regelnZeichnen();
+      listeNachRegeln(true);
+      hinweis(`${anzahl} Regeln eingelesen und auf die Liste angewendet.`);
+    } catch (e) {
+      hinweis(e instanceof LeseFehler ? e.message : 'Die Regel-Datei konnte nicht gelesen werden.');
+    }
+  });
 })();
