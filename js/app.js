@@ -1,0 +1,475 @@
+'use strict';
+/* Steuert die Oberfläche: Datei laden, Fortschritt, Liste bearbeiten, Vorschau, Export. */
+(() => {
+  const TYPEN = [
+    ['ueberschrift', 'Überschrift'],
+    ['text', 'Text'],
+    ['textfeld', 'Textfeld'],
+    ['textbereich', 'Textbereich'],
+    ['checkbox', 'Checkbox'],
+    ['datum', 'Datum'],
+    ['auswahl', 'Auswahlliste'],
+    ['radio', 'Optionsfelder'],
+  ];
+  const MIT_OPTIONEN = new Set(['auswahl', 'radio']);
+  const FELD_TYPEN = Erkennung.FELD_TYPEN;
+
+  // Symbole (feste Inhalte, keine Nutzerdaten)
+  const ICONS = {
+    ueberschrift: '<path d="M6 4v16M18 4v16M6 12h12"/>',
+    text: '<path d="M4 6h16M4 12h16M4 18h10"/>',
+    textfeld: '<rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 10v4"/>',
+    textbereich: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h10M7 16h6"/>',
+    checkbox: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8 12 3 3 5-6"/>',
+    datum: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+    auswahl: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="m13 11 2.5 2.5L18 11"/>',
+    radio: '<circle cx="7" cy="8" r="3"/><circle cx="7" cy="16" r="3"/><circle cx="7" cy="8" r=".8" fill="currentColor"/><path d="M13 8h7M13 16h7"/>',
+    hoch: '<path d="m6 15 6-6 6 6"/>',
+    runter: '<path d="m6 9 6 6 6-6"/>',
+    loeschen: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  };
+  function icon(name) {
+    const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    s.setAttribute('viewBox', '0 0 24 24');
+    s.setAttribute('aria-hidden', 'true');
+    s.innerHTML = ICONS[name];
+    return s;
+  }
+
+  const $ = id => document.getElementById(id);
+  const ablage = $('ablage'), eingabe = $('datei'), liste = $('liste');
+  const zustand = { elemente: [], formularName: '', naechsteId: 1, beschaeftigt: false };
+  const pause = ms => new Promise(r => setTimeout(r, ms));
+
+  /** Baut HTML-Elemente. Text wird immer als Text eingefügt, nie als HTML. */
+  function h(tag, eigenschaften = {}, ...inhalt) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(eigenschaften)) {
+      if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      else if (k === 'class') el.className = v;
+      else if (k in el && typeof v !== 'string') el[k] = v;
+      else el.setAttribute(k, v);
+    }
+    for (const i of inhalt) if (i != null) el.append(i);
+    return el;
+  }
+
+  // ---------- Meldungen, Hinweise, Fortschritt ----------
+  function meldung(text, art = 'fehler') {
+    const m = $('meldung');
+    m.querySelector('.meldung-text').textContent = text;
+    m.className = 'meldung ' + art;
+    m.hidden = !text;
+  }
+
+  let hinweisZeit;
+  function hinweis(text) {
+    let t = document.querySelector('.toast');
+    if (!t) { t = h('div', { class: 'toast', role: 'status' }); document.body.append(t); }
+    t.textContent = text;
+    t.classList.add('sichtbar');
+    clearTimeout(hinweisZeit);
+    hinweisZeit = setTimeout(() => t.classList.remove('sichtbar'), 6000);
+  }
+
+  function schritt(name, status) {
+    const li = document.querySelector(`[data-schritt="${name}"]`);
+    if (status) li.dataset.status = status; else delete li.dataset.status;
+    li.querySelector('.kreis').textContent = status === 'fertig' ? '✓' : status === 'fehler' ? '!' : li.dataset.nr;
+    if (status) {
+      $('status').textContent = `${li.querySelector('.schritt-name').textContent}: ${{ aktiv: 'läuft', fertig: 'erledigt', fehler: 'Fehler' }[status]}`;
+    }
+  }
+
+  // ---------- Datei verarbeiten ----------
+  function dateiArt(name, bytes) {
+    const endung = (name.split('.').pop() || '').toLowerCase();
+    const anfang = String.fromCharCode(...bytes.subarray(0, 1024));
+    if (bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0) {
+      throw new LeseFehler('Das ist eine alte Word-Datei (.doc) oder eine passwortgeschützte Datei. Bitte in Word als .docx speichern (ohne Passwort) und erneut laden.');
+    }
+    if (anfang.includes('%PDF')) return 'pdf';
+    if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
+      if (endung === 'docx' || endung === 'docm' || endung === 'dotx') return 'docx';
+      throw new LeseFehler(`Dateien vom Typ .${endung} werden nicht unterstützt. Erlaubt sind .docx und .pdf.`);
+    }
+    if (endung === 'doc') throw new LeseFehler('Das alte Word-Format (.doc) wird nicht unterstützt. Bitte in Word als .docx speichern.');
+    throw new LeseFehler(`Diese Datei kann nicht gelesen werden${endung ? ` (.${endung})` : ''}. Erlaubt sind Word-Dateien (.docx) und PDF-Dateien.`);
+  }
+
+  async function verarbeiten(datei) {
+    if (zustand.beschaeftigt || !datei) return;
+    if (zustand.elemente.length && !confirm('Die aktuelle Liste wird durch die neue Datei ersetzt. Weiter?')) return;
+    zustand.beschaeftigt = true;
+    meldung('');
+    ['lesen', 'erkennen', 'fertig'].forEach(n => schritt(n, ''));
+    const dn = $('dateiname');
+    dn.textContent = datei.name;
+    dn.hidden = false;
+
+    let aktuell = 'lesen';
+    try {
+      schritt('lesen', 'aktiv');
+      const [puffer] = await Promise.all([datei.arrayBuffer(), pause(350)]);
+      const bytes = new Uint8Array(puffer);
+      const art = dateiArt(datei.name, bytes);
+      const zeilen = art === 'docx' ? Docx.lesen(bytes) : Pdf.lesen(bytes);
+      schritt('lesen', 'fertig');
+
+      aktuell = 'erkennen';
+      schritt('erkennen', 'aktiv');
+      await pause(450);
+      const elemente = Erkennung.erkennen(zeilen);
+      if (!elemente.length) throw new LeseFehler('Im Dokument wurden keine Inhalte gefunden.');
+      schritt('erkennen', 'fertig');
+
+      aktuell = 'fertig';
+      await pause(150);
+      schritt('fertig', 'fertig');
+
+      zustand.elemente = elemente;
+      zustand.naechsteId = Math.max(...elemente.map(e => e.id)) + 1;
+      zustand.formularName = datei.name.replace(/\.[^.]+$/, '') || 'formular';
+      const felder = elemente.filter(e => FELD_TYPEN.has(e.typ)).length;
+      meldung(`${elemente.length} Elemente erkannt, davon ${felder} Eingabefelder. Bitte prüfen und bei Bedarf anpassen.`, 'info');
+      zeichnen();
+      $('bereich-liste').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (e) {
+      if (!(e instanceof LeseFehler)) console.error(e);
+      schritt(aktuell, 'fehler');
+      meldung(e instanceof LeseFehler
+        ? e.message
+        : `Die Datei konnte nicht gelesen werden. Vielleicht ist sie beschädigt oder ungewöhnlich aufgebaut. (Technische Info: ${e.message})`);
+    } finally {
+      zustand.beschaeftigt = false;
+    }
+  }
+
+  // ---------- Liste zeichnen ----------
+  function andereNamen(el) {
+    return new Set(zustand.elemente.filter(e => e !== el).map(e => e.name));
+  }
+
+  function zeichnen(fokus) {
+    const els = zustand.elemente;
+    liste.replaceChildren(...els.map(zeileBauen));
+    $('bereich-liste').hidden = false;
+    $('exportleiste').hidden = false;
+    $('leer').hidden = els.length > 0;
+    $('export-auf').disabled = els.length === 0;
+    zaehlen();
+    if (fokus) {
+      const z = liste.querySelector(`[data-id="${fokus.id}"]`);
+      if (z) {
+        const ziel = z.querySelector(fokus.wo) || z.querySelector('select');
+        ziel.focus();
+        if (fokus.markieren) z.classList.add('bewegt');
+      }
+    }
+  }
+
+  function zeileBauen(el, index) {
+    const anzahl = zustand.elemente.length;
+    const istFeld = FELD_TYPEN.has(el.typ);
+
+    const typWahl = h('select', {
+      class: 'typ', 'aria-label': 'Typ',
+      onchange: () => {
+        const warFeld = FELD_TYPEN.has(el.typ);
+        el.typ = typWahl.value;
+        if (!FELD_TYPEN.has(el.typ)) el.pflicht = false;
+        // Aus Text wird Feld: sprechenden Namen aus der Beschriftung bilden
+        if (!warFeld && FELD_TYPEN.has(el.typ) && !el.nameManuell) {
+          el.name = Namen.eindeutig(Namen.slug(el.beschriftung), andereNamen(el));
+        }
+        zeichnen({ id: el.id, wo: '.typ' });
+      },
+    }, ...TYPEN.map(([wert, text]) => h('option', { value: wert }, text)));
+    typWahl.value = el.typ;
+
+    const nameFeld = h('input', {
+      type: 'text', class: 'name', value: el.name, spellcheck: false,
+      'aria-label': 'Technischer Name',
+      title: 'Technischer Name in Formcycle (nur a–z, 0–9 und _)',
+      oninput: () => { el.name = nameFeld.value; el.nameManuell = true; },
+      onchange: () => {
+        el.name = Namen.eindeutig(Namen.slug(nameFeld.value), andereNamen(el));
+        nameFeld.value = el.name;
+      },
+    });
+
+    const beschriftung = h('input', {
+      type: 'text', class: 'beschriftung', value: el.beschriftung,
+      'aria-label': 'Beschriftung', title: el.beschriftung,
+      oninput: () => {
+        el.beschriftung = beschriftung.value;
+        beschriftung.title = beschriftung.value;
+        if (!el.nameManuell && FELD_TYPEN.has(el.typ)) {
+          el.name = Namen.eindeutig(Namen.slug(beschriftung.value), andereNamen(el));
+          nameFeld.value = el.name;
+        }
+      },
+    });
+
+    const pflicht = h('input', {
+      type: 'checkbox', checked: el.pflicht, disabled: !istFeld, role: 'switch',
+      'aria-label': 'Pflichtfeld',
+      title: istFeld ? 'Pflichtfeld' : 'Nur bei Eingabefeldern möglich',
+      onchange: () => { el.pflicht = pflicht.checked; },
+    });
+
+    const knopf = (name, label, aus, aktion) => h('button', {
+      type: 'button', class: 'icon ' + name, 'aria-label': label, title: label, disabled: aus, onclick: aktion,
+    }, icon(name));
+
+    const zeile = h('li', { class: 'zeile', 'data-typ': el.typ, 'data-id': String(el.id) },
+      h('span', { class: 'typ-icon', title: TYPEN.find(t => t[0] === el.typ)[1] }, icon(el.typ)),
+      typWahl,
+      beschriftung,
+      nameFeld,
+      h('label', { class: 'pflicht' }, pflicht),
+      h('div', { class: 'aktionen' },
+        knopf('hoch', 'Nach oben', index === 0, () => bewegen(index, -1)),
+        knopf('runter', 'Nach unten', index === anzahl - 1, () => bewegen(index, 1)),
+        knopf('loeschen', 'Löschen', false, () => loeschen(index)),
+      ),
+    );
+
+    if (MIT_OPTIONEN.has(el.typ)) {
+      const opt = h('input', {
+        type: 'text', value: el.optionen.join('; '), placeholder: 'z. B. Ja; Nein; Vielleicht',
+        'aria-label': 'Optionen, mit Semikolon getrennt',
+        oninput: () => { el.optionen = opt.value.split(';').map(s => s.trim()).filter(Boolean); },
+      });
+      zeile.append(h('div', { class: 'optionen' }, h('span', {}, 'Optionen'), opt));
+    }
+    return zeile;
+  }
+
+  function zaehlen() {
+    const els = zustand.elemente;
+    const anzahl = {};
+    for (const e of els) anzahl[e.typ] = (anzahl[e.typ] || 0) + 1;
+    $('zaehler').replaceChildren(...TYPEN.filter(([t]) => anzahl[t]).map(([t, name]) =>
+      h('span', { class: 'chip', style: `--farbe: var(--t-${t})` }, icon(t), `${anzahl[t]} ${name}`)));
+    const felder = els.filter(e => FELD_TYPEN.has(e.typ)).length;
+    $('export-anzahl').textContent = `${els.length} Elemente · ${felder} Eingabefelder`;
+    $('export-name').textContent = zustand.formularName ? `Formular „${zustand.formularName}“` : '';
+  }
+
+  // ---------- Bearbeiten ----------
+  function bewegen(index, richtung) {
+    const els = zustand.elemente;
+    const ziel = index + richtung;
+    if (ziel < 0 || ziel >= els.length) return;
+    [els[index], els[ziel]] = [els[ziel], els[index]];
+    const wo = richtung < 0 ? (ziel === 0 ? '.runter' : '.hoch') : (ziel === els.length - 1 ? '.hoch' : '.runter');
+    zeichnen({ id: els[ziel].id, wo, markieren: true });
+  }
+
+  function loeschen(index) {
+    const els = zustand.elemente;
+    els.splice(index, 1);
+    const naechstes = els[Math.min(index, els.length - 1)];
+    zeichnen(naechstes ? { id: naechstes.id, wo: '.loeschen' } : null);
+    if (!naechstes) $('hinzufuegen').focus();
+  }
+
+  function hinzufuegen() {
+    const el = {
+      id: zustand.naechsteId++, typ: 'textfeld', beschriftung: 'Neues Feld',
+      name: '', nameManuell: false, pflicht: false, optionen: [],
+    };
+    el.name = Namen.eindeutig('neues_feld', andereNamen(el));
+    zustand.elemente.push(el);
+    zeichnen({ id: el.id, wo: '.beschriftung', markieren: true });
+    const feld = liste.querySelector(`[data-id="${el.id}"] .beschriftung`);
+    feld.select();
+    feld.scrollIntoView({ block: 'nearest' });
+  }
+
+  // ---------- Export ----------
+  function speichern(bytes, dateiname, mime) {
+    const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
+    const a = h('a', { href: url, download: dateiname });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+
+  function exportieren(format) {
+    const els = zustand.elemente;
+    if (!els.length) return;
+    // Namen vor dem Export sicher eindeutig und gültig machen
+    const vergeben = new Set();
+    for (const e of els) e.name = Namen.eindeutig(Namen.slug(e.name || e.beschriftung), vergeben);
+    zeichnen();
+
+    const basis = zustand.formularName || 'formular';
+    if (format === 'xdp') {
+      speichern(Xdp.erzeugen(els, basis), basis + '.xdp', 'application/vnd.adobe.xdp+xml');
+      hinweis(`„${basis}.xdp“ gespeichert. In Formcycle: Designer öffnen → Mehr → Import → Datei wählen, danach speichern.`);
+    } else {
+      speichern(Fpx.erzeugen(els, basis), basis + '.fpx', 'application/octet-stream');
+      hinweis(`„${basis}.fpx“ gespeichert. Hinweis: Das FPX-Format ist noch ein Entwurf und nicht bestätigt.`);
+    }
+  }
+
+  // Export-Menü
+  const menueKnopf = $('export-auf'), menue = $('export-liste');
+  function menueSetzen(offen) {
+    menue.hidden = !offen;
+    menueKnopf.setAttribute('aria-expanded', String(offen));
+    if (offen) menue.querySelector('.export-option').focus();
+  }
+  menueKnopf.addEventListener('click', () => menueSetzen(menue.hidden));
+  menue.addEventListener('click', e => {
+    const option = e.target.closest('.export-option');
+    if (!option) return;
+    menueSetzen(false);
+    exportieren(option.dataset.format);
+  });
+  menue.addEventListener('keydown', e => {
+    const optionen = [...menue.querySelectorAll('.export-option')];
+    const i = optionen.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      optionen[(i + (e.key === 'ArrowDown' ? 1 : -1) + optionen.length) % optionen.length].focus();
+    }
+  });
+  document.addEventListener('click', e => {
+    if (!menue.hidden && !e.target.closest('.export-menue')) menueSetzen(false);
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !menue.hidden) { menueSetzen(false); menueKnopf.focus(); }
+  });
+
+  // ---------- Vorschau ----------
+  // Die Vorschau wird aus der XDP-Datei gebaut, die auch heruntergeladen wird.
+  // So zeigt sie genau die Felder, die Formcycle beim Import bekommt.
+  const XFA = 'http://www.xfa.org/schema/xfa-template/3.3/';
+  const kindVon = (el, name) => (el ? [...el.children].find(c => c.localName === name) || null : null);
+  const textVon = el => {
+    const wert = kindVon(el, 'value');
+    return wert ? (kindVon(wert, 'text') || wert).textContent : '';
+  };
+  const breiteVon = el => `${Math.min(100, (parseFloat(el.getAttribute('w')) || 180) / 180 * 100)}%`;
+
+  function vorschauAusXdp(bytes) {
+    const doc = new DOMParser().parseFromString(new TextDecoder().decode(bytes), 'application/xml');
+    if (doc.getElementsByTagName('parsererror').length) throw new Error('XDP-Datei ist kein gültiges XML.');
+    const inhalt = [...doc.getElementsByTagNameNS(XFA, 'subform')].find(s => s.getAttribute('name') === 'inhalt');
+    let nr = 0;
+
+    const kopf = (el, id) => {
+      const pflicht = kindVon(el, 'validate') && kindVon(el, 'validate').getAttribute('nullTest') === 'error';
+      return h(id ? 'label' : 'span', { class: 'v-label', ...(id ? { for: id } : {}) },
+        textVon(kindVon(el, 'caption')), pflicht ? h('span', { class: 'v-pflicht', title: 'Pflichtfeld' }, ' *') : null);
+    };
+    const pflichtVon = el => !!kindVon(el, 'validate') && kindVon(el, 'validate').getAttribute('nullTest') === 'error';
+    const technisch = el => `Technischer Name: ${el.getAttribute('name')}`;
+
+    function feld(f) {
+      const id = 'v_' + ++nr;
+      const ui = kindVon(f, 'ui') && kindVon(f, 'ui').firstElementChild;
+      const pflicht = pflichtVon(f);
+      const rahmen = (...x) => h('div', { class: 'v-feld', style: `max-width: ${breiteVon(f)}`, title: technisch(f) }, ...x);
+      switch (ui && ui.localName) {
+        case 'textEdit':
+          return rahmen(kopf(f, id), ui.getAttribute('multiLine') === '1'
+            ? h('textarea', { id, rows: '4', required: pflicht })
+            : h('input', { type: 'text', id, required: pflicht }));
+        case 'dateTimeEdit':
+          return rahmen(kopf(f, id), h('input', { type: 'date', id, required: pflicht }));
+        case 'choiceList': {
+          const items = [...(kindVon(f, 'items') ? kindVon(f, 'items').children : [])].map(i => i.textContent);
+          return rahmen(kopf(f, id), h('select', { id, required: pflicht }, ...items.map(o => h('option', { value: o }, o))));
+        }
+        case 'checkButton':
+          return h('div', { class: 'v-feld v-check', title: technisch(f) },
+            h('input', { type: 'checkbox', id, required: pflicht }), kopf(f, id));
+        default:
+          return null;
+      }
+    }
+
+    const teile = [];
+    for (const k of inhalt ? inhalt.children : []) {
+      if (k.localName === 'draw') {
+        const groesse = parseFloat(kindVon(k, 'font') && kindVon(k, 'font').getAttribute('size')) || 10;
+        teile.push(groesse >= 13
+          ? h('h2', { class: 'v-ueberschrift' }, textVon(k))
+          : h('p', { class: 'v-text' }, textVon(k)));
+      } else if (k.localName === 'field') {
+        teile.push(feld(k));
+      } else if (k.localName === 'exclGroup') {
+        const gruppe = 'g_' + ++nr;
+        const pflicht = pflichtVon(k);
+        teile.push(h('fieldset', { class: 'v-feld v-gruppe', title: technisch(k) },
+          h('legend', { class: 'v-label' }, textVon(kindVon(k, 'caption')), pflicht ? h('span', { class: 'v-pflicht' }, ' *') : null),
+          ...[...k.children].filter(c => c.localName === 'field').map(opt => {
+            const id = 'v_' + ++nr;
+            return h('div', { class: 'v-check' },
+              h('input', { type: 'radio', id, name: gruppe, required: pflicht }),
+              h('label', { for: id, class: 'v-label' }, textVon(kindVon(opt, 'caption'))));
+          })));
+      }
+    }
+    return teile.filter(Boolean);
+  }
+
+  function vorschauZeigen() {
+    $('vorschau-kopf').textContent = `Vorschau: ${zustand.formularName || 'Formular'}.xdp`;
+    $('vorschau-info').textContent = '';
+    let inhalt;
+    try {
+      inhalt = vorschauAusXdp(Xdp.erzeugen(zustand.elemente, zustand.formularName || 'formular'));
+    } catch (e) {
+      console.error(e);
+      inhalt = [h('p', { class: 'v-leer' }, 'Die Vorschau konnte nicht erstellt werden: ' + e.message)];
+    }
+    $('vorschau-inhalt').replaceChildren(...(inhalt.length ? inhalt : [h('p', { class: 'v-leer' }, 'Die Liste ist leer.')]));
+    $('vorschau').showModal();
+    $('vorschau').querySelector('.vorschau-flaeche').scrollTop = 0;
+  }
+
+  $('vorschau-auf').addEventListener('click', vorschauZeigen);
+  $('vorschau-zu').addEventListener('click', () => $('vorschau').close());
+  // Klick auf den dunklen Hintergrund schließt die Vorschau
+  $('vorschau').addEventListener('click', e => { if (e.target === $('vorschau')) $('vorschau').close(); });
+  $('vorschau-form').addEventListener('submit', e => {
+    e.preventDefault();
+    $('vorschau-info').textContent = 'Alle Pflichtfelder sind ausgefüllt. (Nur Vorschau – es wird nichts gesendet.)';
+  });
+
+  // ---------- Datei-Ereignisse ----------
+  eingabe.addEventListener('change', () => {
+    const datei = eingabe.files[0];
+    eingabe.value = '';
+    verarbeiten(datei);
+  });
+  ablage.addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); eingabe.click(); }
+  });
+
+  // Drag & Drop: im ganzen Fenster möglich, die Ablagefläche leuchtet auf
+  let tiefe = 0;
+  window.addEventListener('dragenter', e => { e.preventDefault(); if (tiefe++ === 0) ablage.classList.add('ueber'); });
+  window.addEventListener('dragleave', e => { e.preventDefault(); if (--tiefe <= 0) { tiefe = 0; ablage.classList.remove('ueber'); } });
+  window.addEventListener('dragover', e => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
+  window.addEventListener('drop', e => {
+    e.preventDefault();
+    tiefe = 0;
+    ablage.classList.remove('ueber');
+    const dateien = e.dataTransfer.files;
+    if (!dateien.length) return;
+    verarbeiten(dateien[0]).then(() => {
+      if (dateien.length > 1 && zustand.elemente.length) {
+        meldung(`Es wird immer nur eine Datei verarbeitet. Geladen wurde „${dateien[0].name}“.`, 'info');
+      }
+    });
+  });
+
+  $('hinzufuegen').addEventListener('click', hinzufuegen);
+})();

@@ -1,0 +1,123 @@
+# Spec: Word/PDF zu FPX
+
+## 1. Zweck
+
+Die App wandelt ein Formular aus einem Word-Dokument (.docx) oder einer PDF-Datei in eine FPX-Datei um.
+
+Ablauf:
+
+1. Der Nutzer lädt ein Word- oder PDF-Formular in die App.
+2. Die App erkennt Texte und Felder und baut daraus eine FPX-Datei.
+3. Der Nutzer lädt die FPX-Datei herunter und importiert sie selbst in Formcycle.
+4. Die eigentliche Feinarbeit am Formular macht der Nutzer danach in Formcycle.
+
+So muss man das Formular in Formcycle nicht von Grund auf nachbauen.
+
+## 2. Nutzer
+
+- Nur eine Person: der Entwickler selbst.
+- Kennt Formcycle und weiß, was Felder und Feldtypen sind.
+- Die Bedienung muss deshalb nicht für Laien erklärt werden. Sie soll aber schnell und übersichtlich sein.
+
+## 3. Funktionen
+
+### Muss
+
+1. **Datei laden:** Eine .docx- oder .pdf-Datei auswählen.
+2. **Word lesen:** Überschriften, Absätze und Tabellen aus .docx auslesen.
+3. **PDF lesen:** Text aus einfachen PDF-Dateien auslesen (PDFs mit normalem Text, nicht gescannt).
+4. **Elemente erkennen:**
+   - Überschriften → Überschrift
+   - normale Absätze → Textbaustein
+   - Lücken wie `____` oder `.....` nach einem Text → Textfeld (der Text davor wird zur Beschriftung)
+   - Kästchen wie `☐`, `□` oder `[ ]` → Checkbox
+   - Zeilen wie `Datum: ____` → Datumsfeld
+   - **Echte Formularfelder in Word** (Inhaltssteuerelemente und alte Formularfelder) → passendes Feld (Textfeld, Checkbox, Datum, Auswahlliste)
+   - **Echte Formularfelder in PDF** (ausfüllbare PDF) → passendes Feld (Textfeld, Checkbox, Auswahlliste, Optionsfelder). Der Feldname aus der PDF wird übernommen.
+5. **Felder nachbearbeiten (Highlight 1):** Die erkannten Elemente stehen in einer Liste. Jedes Element kann man:
+   - umbenennen (Beschriftung und technischer Name)
+   - den Typ ändern (Überschrift, Text, Textfeld, Textbereich, Checkbox, Datum, Auswahlliste, Optionsfelder)
+   - löschen
+   - nach oben oder unten verschieben
+   - als Pflichtfeld markieren
+6. **Export:** Aus der Liste eine Datei bauen und herunterladen, wählbar im Menü „Herunterladen“:
+   - **XDP** (empfohlen): offenes Adobe-Format (XFA 3.3), Import im Formcycle-Designer über „Mehr → Import“.
+   - **FPX** (Entwurf): Formcycle-Export-Format, Aufbau noch nicht mit einer echten Datei bestätigt.
+7. **Fehlermeldungen:** Klare Meldung, wenn eine Datei nicht gelesen werden kann (z. B. gescanntes PDF, falsches Format, beschädigte Datei).
+
+### Soll
+
+1. **Drag & Drop mit Fortschritt (Highlight 2):** Datei einfach ins Fenster ziehen. Eine animierte Anzeige zeigt die Schritte **Lesen → Erkennen → Fertig**. Bei einem Fehler wird der Schritt rot.
+2. Neues Element von Hand in die Liste einfügen.
+3. Zähler: wie viele Elemente von welchem Typ erkannt wurden.
+4. **Vorschau:** Knopf „Vorschau“ zeigt das Formular so, wie es in der XDP-Datei steht: dieselben Elemente, Typen, Beschriftungen, Optionen und Pflichtfelder in derselben Reihenfolge. Farben und Schriften legt das Design in Formcycle fest.
+
+### Bewusst nicht
+
+- Altes Word-Format (.doc), nur .docx.
+- Gescannte PDFs oder Bilder (keine Texterkennung / OCR).
+- Layout genau übernehmen (Spalten, Abstände, Schriftarten, Farben, Bilder, Logos).
+- Logik in Formularen (Bedingungen, Berechnungen, Prüfregeln außer Pflichtfeld).
+- Mehrere Dateien auf einmal.
+- Speichern des Bearbeitungsstands zwischen zwei Sitzungen.
+- Direktes Hochladen nach Formcycle.
+
+## 4. Daten
+
+- **Eingabe:** eine .docx- oder .pdf-Datei vom eigenen Rechner.
+- **Zwischenstand:** eine Liste von Elementen. Jedes Element hat:
+  - `typ` (Überschrift, Text, Textfeld, Textbereich, Checkbox, Datum, Auswahlliste, Optionsfelder)
+  - `beschriftung` (sichtbarer Text)
+  - `optionen` (nur bei Auswahlliste: die möglichen Werte)
+  - `name` (technischer Name, automatisch aus der Beschriftung gebildet, z. B. `vorname`)
+  - `pflicht` (ja/nein)
+- **Ausgabe:** eine FPX-Datei zum Herunterladen. Dateiname = Name der Eingabedatei mit Endung `.fpx`.
+- Alle Daten bleiben im Browser. Nichts wird ins Internet gesendet. Nichts wird dauerhaft gespeichert.
+
+## 5. Oberfläche
+
+Eine einzige Seite mit drei Bereichen:
+
+1. **Oben: Ablagefläche**
+   - Große Fläche „Datei hierher ziehen oder klicken“.
+   - Darunter die Fortschrittsanzeige mit drei Schritten.
+2. **Mitte: Elementliste**
+   - Jede Zeile: Typ-Auswahl, Beschriftung, technischer Name, Pflicht-Haken, Knöpfe ↑ ↓ ✕.
+   - Jeder Typ hat eine eigene Farbe, damit man die Liste schnell überblickt.
+   - Knopf „Element hinzufügen“.
+3. **Unten: Export**
+   - Zähler der Elemente.
+   - Knopf „FPX herunterladen“.
+
+Sprache der Oberfläche: Deutsch.
+
+## 6. Technik und Grenzen
+
+- **Technik:** nur HTML, CSS und JavaScript. Keine externen Bibliotheken.
+- **Start:** `index.html` im Browser öffnen. Kein Server, keine Installation, läuft offline.
+- **Browser:** aktuelle Versionen von Chrome, Edge und Firefox.
+- **Word lesen:** Eine .docx ist eine ZIP-Datei mit XML darin. Die App entpackt sie selbst (mit der Browser-Funktion `DecompressionStream`) und liest `word/document.xml`.
+- **PDF lesen:** Die App liest die PDF-Datei selbst, entpackt die Textbereiche und holt den Text heraus. Das klappt nur bei einfachen PDFs. **Grenzen:**
+  - Gescannte PDFs gehen nicht.
+  - Bei besonderen Schriften kann der Text falsch oder leer sein.
+  - PDFs, die ein Passwort zum Öffnen brauchen, gehen nicht. PDFs mit reinem Rechte-Schutz (öffnen ohne Passwort, z. B. viele Behörden-Formulare) werden entschlüsselt und gelesen.
+- **FPX schreiben:** Die App baut die ZIP-Datei selbst.
+- **Großes Risiko FPX-Format:** Es gibt keine offizielle Beschreibung und keine Beispieldatei. Die App baut das Format nach bestem Wissen. Der erste Import in Formcycle muss getestet werden. Wahrscheinlich sind danach Anpassungen nötig. Der FPX-Teil wird deshalb im Code klar getrennt, damit er leicht zu ändern ist.
+- **Erkennung:** Die Erkennung arbeitet mit festen Regeln (Muster wie `____` oder `☐`). Sie ist nicht perfekt. Darum gibt es die Nachbearbeitung.
+- **Sicherheit:** Keine Passwörter oder Schlüssel in Dateien.
+
+## 7. Abnahmekriterien
+
+Die App ist fertig, wenn alle Punkte erfüllt sind:
+
+1. `index.html` öffnet sich im Browser ohne Fehler, auch ohne Internet.
+2. Eine .docx mit Überschrift, zwei Absätzen, drei Lücken (`Name: ____`, `Ort: ____`, `Datum: ____`) und zwei Kästchen (`☐`) wird geladen. In der Liste stehen danach: 1 Überschrift, 2 Texte, 2 Textfelder, 1 Datumsfeld, 2 Checkboxen.
+3. Eine einfache Text-PDF mit demselben Inhalt liefert dieselbe Liste (kleine Abweichungen bei Leerzeichen sind erlaubt).
+4. Ein ausfüllbares Word-Formular und eine ausfüllbare PDF mit je einem Textfeld, einer Checkbox und einer Auswahlliste werden geladen. Alle drei Felder stehen mit richtigem Typ in der Liste.
+5. Ein gescanntes PDF oder eine falsche Datei (z. B. .jpg) führt zu einer verständlichen Fehlermeldung. Die App stürzt nicht ab.
+6. In der Liste kann man ein Element umbenennen, den Typ ändern, löschen, verschieben und als Pflichtfeld markieren. Die Änderungen sind sofort sichtbar.
+7. Datei per Drag & Drop ablegen funktioniert. Die Fortschrittsanzeige läuft sichtbar durch Lesen → Erkennen → Fertig.
+8. Im Menü „Herunterladen“ speichert „XDP-Datei“ eine gültige `.xdp`-Datei (XML) und „FPX-Datei“ eine `.fpx`-Datei, beide mit dem Namen der Eingabedatei.
+9. Die FPX-Datei ist eine gültige ZIP-Datei und enthält alle Elemente aus der Liste in der richtigen Reihenfolge.
+10. Der Code nutzt keine externen Bibliotheken und lädt nichts aus dem Internet.
+11. Offener Punkt: Der Import der FPX-Datei in Formcycle wird getestet. Wenn er fehlschlägt, ist das kein Fehler dieser Runde, sondern ein Auftrag für die nächste Runde (mit Beispiel-FPX).
