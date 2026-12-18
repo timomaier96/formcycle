@@ -1,10 +1,27 @@
 'use strict';
 /*
  * Macht aus Zeilen (von Docx oder Pdf) eine Liste von Formular-Elementen.
- * Element: { id, typ, beschriftung, name, nameManuell, pflicht, optionen }
+ * Element: { id, typ, beschriftung, name, nameManuell, pflicht, optionen, datentyp, datentypManuell }
  * Typen: ueberschrift, text, textfeld, textbereich, checkbox, datum, auswahl, radio (Optionsfelder)
+ * Datentypen (nur bei Textfeld): '' (Text), email, telefon, plz, zahl, betrag, uhrzeit
  */
 const Erkennung = (() => {
+  // Datentyp an der Beschriftung erkennen. Reihenfolge zählt: das erste passende Muster gewinnt.
+  // Bewusst vorsichtig: "Hausnummer" oder "Personalnummer" bleiben Text, weil sie Buchstaben enthalten können.
+  const DATENTYP_MUSTER = [
+    ['email', /e-?\s?mail|mail-?adresse/i],
+    ['telefon', /telefon|\btel\b|\btel\.|handy|mobil(?:nummer|funk)?\b|\bfax\b|rufnummer|\bphone\b/i],
+    ['plz', /\bplz\b|postleitzahl/i],
+    ['betrag', /betrag|€|\beur\b|\beuro\b|kosten|preis|geb(?:ü|ue)hr|\bsumme\b|einkommen|gehalt|miete\b/i],
+    ['uhrzeit', /uhrzeit|\buhr\b/i],
+    ['zahl', /\banzahl\b|stückzahl|\bmenge\b|\balter\b|in jahren|\bpersonen\b/i],
+  ];
+  function datentypRaten(beschriftung, name = '') {
+    const text = `${beschriftung} ${String(name).replace(/[_.]/g, ' ')}`;
+    for (const [typ, muster] of DATENTYP_MUSTER) if (muster.test(text)) return typ;
+    return '';
+  }
+
   // Lücken (____ oder .....) und Kästchen (☐, [ ], Wingdings-Zeichen)
   const MARKER = /(_{3,}|\.{5,}|…{3,}|[☐☑☒□❑❒❏❐\uF06F\uF071\uF072\uF0A8\uF078\uF0FD\uF0FE]|\[\s?[xX]?\s?\])/g;
   const DATUM = /datum|geburtstag|\bgeb\.|\bdate\b/i;
@@ -37,7 +54,8 @@ const Erkennung = (() => {
     const els = [];
     let id = 0;
     const neu = (typ, beschriftung, zeile, extra = {}) => ({
-      id: ++id, typ, beschriftung, name: '', nameManuell: false, pflicht: false, optionen: [], _zeile: zeile, ...extra,
+      id: ++id, typ, beschriftung, name: '', nameManuell: false, pflicht: false, optionen: [],
+      datentyp: '', datentypManuell: false, _zeile: zeile, ...extra,
     });
 
     zeilen.forEach((z, zi) => {
@@ -165,10 +183,12 @@ const Erkennung = (() => {
       else if (FELD_TYPEN.has(e.typ)) basis = Namen.slug(e.beschriftung);
       else basis = e.typ + '_' + ++zaehler[e.typ];
       e.name = Namen.eindeutig(basis, vergeben);
+      // 7. Datentyp für Textfelder (nach der Beschriftung, sonst nach dem technischen Namen aus der Vorlage)
+      if (e.typ === 'textfeld') e.datentyp = datentypRaten(e.beschriftung, e._technisch || '');
       for (const k of Object.keys(e)) if (k.startsWith('_')) delete e[k];
     }
     return els;
   }
 
-  return { erkennen, FELD_TYPEN };
+  return { erkennen, datentypRaten, FELD_TYPEN };
 })();

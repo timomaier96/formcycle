@@ -221,7 +221,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 
 .spalten, .zeile {
   display: grid;
-  grid-template-columns: 40px 158px minmax(0, 1.7fr) minmax(0, 1fr) 64px 108px;
+  grid-template-columns: 40px 184px minmax(0, 1.7fr) minmax(0, 1fr) 64px 108px;
   gap: 10px;
   align-items: center;
 }
@@ -379,6 +379,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 }
 .format-icon.xdp { background: #e7efff; color: #1d4ed8; }
 .format-icon.fpx { background: #f2ecff; color: #6d28d9; }
+.format-icon.liste { background: #e9f8ef; color: #15803d; }
 .option-text { display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--leise); }
 .option-text strong { color: var(--text); font-size: 14px; display: flex; align-items: center; gap: 8px; }
 .abzeichen { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; padding: 2px 7px; border-radius: 999px; background: var(--gut-hell); color: var(--gut); }
@@ -431,7 +432,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .v-feld { margin-bottom: 16px; }
 .v-label { display: block; margin-bottom: 5px; font-weight: 600; font-size: 14px; }
 .v-pflicht { color: var(--schlecht); }
-.v-feld input[type="text"], .v-feld input[type="date"], .v-feld select, .v-feld textarea {
+.v-feld input:not([type="checkbox"]):not([type="radio"]), .v-feld select, .v-feld textarea {
   width: 100%; font: inherit; padding: 9px 11px;
   border: 1px solid #b8c0cc; border-radius: 6px; background: #fff;
 }

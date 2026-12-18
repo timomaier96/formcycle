@@ -34,15 +34,17 @@ So muss man das Formular in Formcycle nicht von Grund auf nachbauen.
    - Zeilen wie `Datum: ____` → Datumsfeld
    - **Echte Formularfelder in Word** (Inhaltssteuerelemente und alte Formularfelder) → passendes Feld (Textfeld, Checkbox, Datum, Auswahlliste)
    - **Echte Formularfelder in PDF** (ausfüllbare PDF) → passendes Feld (Textfeld, Checkbox, Auswahlliste, Optionsfelder). Der Feldname aus der PDF wird übernommen.
+   - **Datentyp bei Textfeldern** aus der Beschriftung: E-Mail („E-Mail“, „Mailadresse“), Telefon („Telefon“, „Tel.“, „Handy“, „Mobil“, „Fax“), PLZ („PLZ“, „Postleitzahl“), Betrag („Betrag“, „€“, „Euro“, „Kosten“, „Gebühr“, „Einkommen“ …), Uhrzeit („Uhrzeit“, „Uhr“), Zahl („Anzahl“, „Menge“, „Alter“ …). Die Regeln sind vorsichtig: z. B. „Hausnummer“ bleibt Text, weil dort auch „12a“ stehen kann.
 5. **Felder nachbearbeiten (Highlight 1):** Die erkannten Elemente stehen in einer Liste. Jedes Element kann man:
    - umbenennen (Beschriftung und technischer Name)
-   - den Typ ändern (Überschrift, Text, Textfeld, Textbereich, Checkbox, Datum, Auswahlliste, Optionsfelder)
+   - den Typ ändern (Überschrift, Text, Textfeld, Textbereich, Checkbox, Datum, Auswahlliste, Optionsfelder) und beim Textfeld den Datentyp („Textfeld · E-Mail“ usw.). Ändert man die Beschriftung, passt sich der Datentyp an – außer er wurde von Hand gewählt.
    - löschen
    - nach oben oder unten verschieben
    - als Pflichtfeld markieren
 6. **Export:** Aus der Liste eine Datei bauen und herunterladen, wählbar im Menü „Herunterladen“:
    - **XDP** (empfohlen): offenes Adobe-Format (XFA 3.3), Import im Formcycle-Designer über „Mehr → Import“.
    - **FPX** (Entwurf): Formcycle-Export-Format, Aufbau noch nicht mit einer echten Datei bestätigt.
+   - **Nacharbeits-Liste** (.txt): Liste zum Abhaken nach dem Import. Sie zeigt pro Feld, was in Formcycle noch einzustellen ist (Datentyp, Pflichtfeld, Datum/Auswahl prüfen). Grund: Beim XDP-Import gehen Datentypen und Pflichtfelder laut Formcycle-Hilfe oft verloren.
 7. **Fehlermeldungen:** Klare Meldung, wenn eine Datei nicht gelesen werden kann (z. B. gescanntes PDF, falsches Format, beschädigte Datei).
 
 ### Soll
@@ -71,7 +73,9 @@ So muss man das Formular in Formcycle nicht von Grund auf nachbauen.
   - `optionen` (nur bei Auswahlliste: die möglichen Werte)
   - `name` (technischer Name, automatisch aus der Beschriftung gebildet, z. B. `vorname`)
   - `pflicht` (ja/nein)
-- **Ausgabe:** eine FPX-Datei zum Herunterladen. Dateiname = Name der Eingabedatei mit Endung `.fpx`.
+  - `datentyp` (nur bei Textfeld: leer = Text, E-Mail, Telefon, PLZ, Zahl, Betrag, Uhrzeit)
+- **Ausgabe:** eine XDP- oder FPX-Datei und auf Wunsch die Nacharbeits-Liste. Dateiname = Name der Eingabedatei mit Endung `.xdp`, `.fpx` bzw. `-nacharbeit.txt`.
+- **Datentyp in der XDP:** Zahl → `numericEdit` mit `integer`, Betrag → `numericEdit` mit `decimal` (2 Nachkommastellen), Uhrzeit → `dateTimeEdit` mit `time`, PLZ → Textfeld mit Prüfmuster 5 Ziffern. E-Mail und Telefon haben in XFA keinen eigenen Typ: Sie stehen als Beschreibung (`desc`) im Feld.
 - Alle Daten bleiben im Browser. Nichts wird ins Internet gesendet. Nichts wird dauerhaft gespeichert.
 
 ## 5. Oberfläche
@@ -120,4 +124,5 @@ Die App ist fertig, wenn alle Punkte erfüllt sind:
 8. Im Menü „Herunterladen“ speichert „XDP-Datei“ eine gültige `.xdp`-Datei (XML) und „FPX-Datei“ eine `.fpx`-Datei, beide mit dem Namen der Eingabedatei.
 9. Die FPX-Datei ist eine gültige ZIP-Datei und enthält alle Elemente aus der Liste in der richtigen Reihenfolge.
 10. Der Code nutzt keine externen Bibliotheken und lädt nichts aus dem Internet.
-11. Offener Punkt: Der Import der FPX-Datei in Formcycle wird getestet. Wenn er fehlschlägt, ist das kein Fehler dieser Runde, sondern ein Auftrag für die nächste Runde (mit Beispiel-FPX).
+11. Eine .docx mit den Feldern „E-Mail“, „Telefon“, „PLZ“, „Anzahl Personen“, „Betrag in Euro“ und „Uhrzeit“ liefert diese Felder mit dem passenden Datentyp. Die Vorschau zeigt passende Eingaben (E-Mail, Telefon, Zahl, Uhrzeit). Die Nacharbeits-Liste nennt jedes dieser Felder.
+12. Offener Punkt: Der Import der FPX-Datei in Formcycle wird getestet. Wenn er fehlschlägt, ist das kein Fehler dieser Runde, sondern ein Auftrag für die nächste Runde (mit Beispiel-FPX).

@@ -24,6 +24,33 @@ const Xdp = (() => {
   }
   const pflicht = el => (el.pflicht ? '<validate nullTest="error"/>' : '');
 
+  /*
+   * Textfeld mit Datentyp. XFA hat eigene Typen für Zahl, Betrag und Uhrzeit.
+   * Für E-Mail, Telefon und PLZ gibt es keinen XFA-Typ: dort steht der Datentyp als Beschreibung (desc)
+   * im Feld, PLZ bekommt zusätzlich ein Prüfmuster (5 Ziffern).
+   */
+  function textfeld(el, n, t) {
+    const dt = el.datentyp || '';
+    const desc = dt ? `<desc><text name="datentyp">${esc(dt)}</text></desc>` : '';
+    const kopf = (breite, ui) => `<field name="${n}" w="${breite}mm" h="13mm"><ui>${ui}</ui>${SCHRIFT}${ABSTAND}`;
+    const ende = `${beschriftung(t)}${pflicht(el)}${desc}</field>`;
+    switch (dt) {
+      case 'zahl':
+        return kopf(60, `<numericEdit>${RAHMEN}</numericEdit>`) + '<value><integer/></value>' + ende;
+      case 'betrag':
+        return kopf(60, `<numericEdit>${RAHMEN}</numericEdit>`) + '<value><decimal fracDigits="2" leadDigits="10"/></value>' +
+          '<format><picture>num{zzz,zzz,zz9.99}</picture></format>' + ende;
+      case 'uhrzeit':
+        return kopf(40, `<dateTimeEdit>${RAHMEN}</dateTimeEdit>`) + '<value><time/></value>' +
+          '<format><picture>time{HH:MM}</picture></format>' + ende;
+      case 'plz':
+        return kopf(40, `<textEdit>${RAHMEN}</textEdit>`) +
+          `${beschriftung(t)}<validate formatTest="error"${el.pflicht ? ' nullTest="error"' : ''}><picture>text{99999}</picture></validate>${desc}</field>`;
+      default: // Text, E-Mail, Telefon
+        return kopf(BREITE, `<textEdit>${RAHMEN}</textEdit>`) + ende;
+    }
+  }
+
   function element(el) {
     const n = esc(el.name);
     const t = el.beschriftung;
@@ -36,8 +63,7 @@ const Xdp = (() => {
         return `<draw name="${n}" w="${BREITE}mm" minH="5mm"><ui><textEdit/></ui>` +
           `<value><text>${esc(t)}</text></value>${SCHRIFT}${ABSTAND}</draw>`;
       case 'textfeld':
-        return `<field name="${n}" w="${BREITE}mm" h="13mm"><ui><textEdit>${RAHMEN}</textEdit></ui>` +
-          `${SCHRIFT}${ABSTAND}${beschriftung(t)}${pflicht(el)}</field>`;
+        return textfeld(el, n, t);
       case 'textbereich':
         return `<field name="${n}" w="${BREITE}mm" h="30mm"><ui><textEdit multiLine="1">${RAHMEN}</textEdit></ui>` +
           `${SCHRIFT}${ABSTAND}${beschriftung(t)}${pflicht(el)}</field>`;

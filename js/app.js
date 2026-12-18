@@ -12,6 +12,20 @@
     ['radio', 'Optionsfelder'],
   ];
   const MIT_OPTIONEN = new Set(['auswahl', 'radio']);
+  // Datentypen für Textfelder (im Typ-Menü als "Textfeld · …" wählbar)
+  const DATENTYPEN = [
+    ['email', 'E-Mail'],
+    ['telefon', 'Telefon'],
+    ['plz', 'PLZ'],
+    ['zahl', 'Zahl'],
+    ['betrag', 'Betrag'],
+    ['uhrzeit', 'Uhrzeit'],
+  ];
+  const DATENTYP_NAME = Object.fromEntries(DATENTYPEN);
+  const typSchluessel = el => (el.typ === 'textfeld' && el.datentyp ? `textfeld:${el.datentyp}` : el.typ);
+  const typText = el => (el.typ === 'textfeld' && el.datentyp
+    ? `Textfeld · ${DATENTYP_NAME[el.datentyp]}`
+    : TYPEN.find(t => t[0] === el.typ)[1]);
   const FELD_TYPEN = Erkennung.FELD_TYPEN;
 
   // Symbole (feste Inhalte, keine Nutzerdaten)
@@ -24,6 +38,12 @@
     datum: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
     auswahl: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="m13 11 2.5 2.5L18 11"/>',
     radio: '<circle cx="7" cy="8" r="3"/><circle cx="7" cy="16" r="3"/><circle cx="7" cy="8" r=".8" fill="currentColor"/><path d="M13 8h7M13 16h7"/>',
+    email: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
+    telefon: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>',
+    plz: '<path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/>',
+    zahl: '<path d="M9 4 7 20M17 4l-2 16M4 9h16M3 15h16"/>',
+    betrag: '<path d="M17 6.5A6.5 6.5 0 1 0 17 17.5M4 10.5h9M4 13.5h9"/>',
+    uhrzeit: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     hoch: '<path d="m6 15 6-6 6 6"/>',
     runter: '<path d="m6 9 6 6 6-6"/>',
     loeschen: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
@@ -172,11 +192,15 @@
     const anzahl = zustand.elemente.length;
     const istFeld = FELD_TYPEN.has(el.typ);
 
+    const option = (wert, text) => h('option', { value: wert }, text);
+    const gruppe = (label, ...optionen) => h('optgroup', { label }, ...optionen);
     const typWahl = h('select', {
-      class: 'typ', 'aria-label': 'Typ',
+      class: 'typ', 'aria-label': 'Typ und Datentyp',
       onchange: () => {
         const warFeld = FELD_TYPEN.has(el.typ);
-        el.typ = typWahl.value;
+        const [typ, datentyp = ''] = typWahl.value.split(':');
+        el.typ = typ;
+        if (typ === 'textfeld') { el.datentyp = datentyp; el.datentypManuell = true; } else el.datentyp = '';
         if (!FELD_TYPEN.has(el.typ)) el.pflicht = false;
         // Aus Text wird Feld: sprechenden Namen aus der Beschriftung bilden
         if (!warFeld && FELD_TYPEN.has(el.typ) && !el.nameManuell) {
@@ -184,8 +208,13 @@
         }
         zeichnen({ id: el.id, wo: '.typ' });
       },
-    }, ...TYPEN.map(([wert, text]) => h('option', { value: wert }, text)));
-    typWahl.value = el.typ;
+    },
+    gruppe('Inhalt', option('ueberschrift', 'Überschrift'), option('text', 'Text')),
+    gruppe('Eingabefelder', ...TYPEN.filter(([t]) => FELD_TYPEN.has(t)).map(([t, name]) => option(t, name))),
+    gruppe('Textfeld mit Datentyp', ...DATENTYPEN.map(([dt, name]) => option(`textfeld:${dt}`, `Textfeld · ${name}`))));
+    typWahl.value = typSchluessel(el);
+    const symbol = h('span', { class: 'typ-icon', title: typText(el) },
+      icon(el.typ === 'textfeld' && el.datentyp ? el.datentyp : el.typ));
 
     const nameFeld = h('input', {
       type: 'text', class: 'name', value: el.name, spellcheck: false,
@@ -208,6 +237,17 @@
           el.name = Namen.eindeutig(Namen.slug(beschriftung.value), andereNamen(el));
           nameFeld.value = el.name;
         }
+        // Datentyp passt sich der Beschriftung an, solange er nicht von Hand gewählt wurde
+        if (el.typ === 'textfeld' && !el.datentypManuell) {
+          const neu = Erkennung.datentypRaten(beschriftung.value);
+          if (neu !== (el.datentyp || '')) {
+            el.datentyp = neu;
+            typWahl.value = typSchluessel(el);
+            symbol.replaceChildren(icon(neu || 'textfeld'));
+            symbol.title = typText(el);
+            zaehlen();
+          }
+        }
       },
     });
 
@@ -223,7 +263,7 @@
     }, icon(name));
 
     const zeile = h('li', { class: 'zeile', 'data-typ': el.typ, 'data-id': String(el.id) },
-      h('span', { class: 'typ-icon', title: TYPEN.find(t => t[0] === el.typ)[1] }, icon(el.typ)),
+      symbol,
       typWahl,
       beschriftung,
       nameFeld,
@@ -252,6 +292,11 @@
     for (const e of els) anzahl[e.typ] = (anzahl[e.typ] || 0) + 1;
     $('zaehler').replaceChildren(...TYPEN.filter(([t]) => anzahl[t]).map(([t, name]) =>
       h('span', { class: 'chip', style: `--farbe: var(--t-${t})` }, icon(t), `${anzahl[t]} ${name}`)));
+    const mitDatentyp = els.filter(e => e.typ === 'textfeld' && e.datentyp).length;
+    if (mitDatentyp) {
+      $('zaehler').append(h('span', { class: 'chip', style: '--farbe: var(--t-textfeld)', title: 'Textfelder mit erkanntem Datentyp (E-Mail, Telefon, PLZ, Zahl, Betrag, Uhrzeit)' },
+        icon('zahl'), `davon ${mitDatentyp} mit Datentyp`));
+    }
     const felder = els.filter(e => FELD_TYPEN.has(e.typ)).length;
     $('export-anzahl').textContent = `${els.length} Elemente · ${felder} Eingabefelder`;
     $('export-name').textContent = zustand.formularName ? `Formular „${zustand.formularName}“` : '';
@@ -278,7 +323,7 @@
   function hinzufuegen() {
     const el = {
       id: zustand.naechsteId++, typ: 'textfeld', beschriftung: 'Neues Feld',
-      name: '', nameManuell: false, pflicht: false, optionen: [],
+      name: '', nameManuell: false, pflicht: false, optionen: [], datentyp: '', datentypManuell: false,
     };
     el.name = Namen.eindeutig('neues_feld', andereNamen(el));
     zustand.elemente.push(el);
@@ -310,10 +355,39 @@
     if (format === 'xdp') {
       speichern(Xdp.erzeugen(els, basis), basis + '.xdp', 'application/vnd.adobe.xdp+xml');
       hinweis(`„${basis}.xdp“ gespeichert. In Formcycle: Designer öffnen → Mehr → Import → Datei wählen, danach speichern.`);
+    } else if (format === 'liste') {
+      speichern(new TextEncoder().encode(nacharbeitsListe(els, basis)), basis + '-nacharbeit.txt', 'text/plain;charset=utf-8');
+      hinweis(`„${basis}-nacharbeit.txt“ gespeichert. Damit können Sie nach dem Import in Formcycle abhaken, was noch einzustellen ist.`);
     } else {
       speichern(Fpx.erzeugen(els, basis), basis + '.fpx', 'application/octet-stream');
       hinweis(`„${basis}.fpx“ gespeichert. Hinweis: Das FPX-Format ist noch ein Entwurf und nicht bestätigt.`);
     }
+  }
+
+  /** Liste zum Abhaken: was nach dem Import in Formcycle noch eingestellt werden muss. */
+  function nacharbeitsListe(els, basis) {
+    const zeilen = [];
+    const typName = { datum: 'Datum', auswahl: 'Auswahl (Optionen prüfen)', radio: 'Optionsfelder (Optionen prüfen)' };
+    for (const e of els) {
+      if (!FELD_TYPEN.has(e.typ)) continue;
+      const aufgaben = [];
+      if (e.typ === 'textfeld' && e.datentyp) aufgaben.push(`Datentyp „${DATENTYP_NAME[e.datentyp]}“ einstellen`);
+      if (typName[e.typ]) aufgaben.push(`als ${typName[e.typ]} prüfen`);
+      if (e.pflicht) aufgaben.push('Pflichtfeld einschalten');
+      if (aufgaben.length) zeilen.push(`[ ] ${e.name.padEnd(28)} ${e.beschriftung}\n      → ${aufgaben.join(', ')}`);
+    }
+    const datum = new Date().toLocaleDateString('de-DE');
+    return [
+      `Nacharbeit in Formcycle – Formular „${basis}“`,
+      `Erstellt am ${datum} mit „Word/PDF zu Formcycle“`,
+      '',
+      'Nach dem Import im Formcycle-Designer prüfen und einstellen:',
+      '',
+      ...(zeilen.length ? zeilen : ['(Keine Datentypen, Auswahlen oder Pflichtfelder – nichts nachzuarbeiten.)']),
+      '',
+      'Danach im Designer speichern.',
+      '',
+    ].join('\n');
   }
 
   // Export-Menü
@@ -375,13 +449,23 @@
       const ui = kindVon(f, 'ui') && kindVon(f, 'ui').firstElementChild;
       const pflicht = pflichtVon(f);
       const rahmen = (...x) => h('div', { class: 'v-feld', style: `max-width: ${breiteVon(f)}`, title: technisch(f) }, ...x);
+      // Datentyp aus der Datei: Beschreibung (desc) bzw. Werttyp (value)
+      const datentyp = (kindVon(f, 'desc') && kindVon(f, 'desc').textContent) || '';
+      const wertTyp = kindVon(f, 'value') && kindVon(f, 'value').firstElementChild;
       switch (ui && ui.localName) {
-        case 'textEdit':
-          return rahmen(kopf(f, id), ui.getAttribute('multiLine') === '1'
-            ? h('textarea', { id, rows: '4', required: pflicht })
-            : h('input', { type: 'text', id, required: pflicht }));
+        case 'textEdit': {
+          if (ui.getAttribute('multiLine') === '1') return rahmen(kopf(f, id), h('textarea', { id, rows: '4', required: pflicht }));
+          const art = { email: { type: 'email', placeholder: 'name@beispiel.de' },
+            telefon: { type: 'tel', placeholder: '0841 123456' },
+            plz: { type: 'text', inputmode: 'numeric', pattern: '\\d{5}', maxlength: '5', placeholder: '12345' } }[datentyp] || { type: 'text' };
+          return rahmen(kopf(f, id), h('input', { ...art, id, required: pflicht }));
+        }
+        case 'numericEdit': {
+          const komma = wertTyp && wertTyp.localName === 'decimal';
+          return rahmen(kopf(f, id), h('input', { type: 'number', id, required: pflicht, step: komma ? '0.01' : '1', placeholder: komma ? '0,00 €' : '0' }));
+        }
         case 'dateTimeEdit':
-          return rahmen(kopf(f, id), h('input', { type: 'date', id, required: pflicht }));
+          return rahmen(kopf(f, id), h('input', { type: wertTyp && wertTyp.localName === 'time' ? 'time' : 'date', id, required: pflicht }));
         case 'choiceList': {
           const items = [...(kindVon(f, 'items') ? kindVon(f, 'items').children : [])].map(i => i.textContent);
           return rahmen(kopf(f, id), h('select', { id, required: pflicht }, ...items.map(o => h('option', { value: o }, o))));

@@ -40,8 +40,12 @@ const Fpx = (() => {
           ...basis, label: el.beschriftung, required: el.pflicht,
           options: el.optionen.map(o => ({ value: o, label: o })),
         };
-      default:
-        return { ...basis, label: el.beschriftung, required: el.pflicht };
+      default: {
+        const DATENTYP = { email: 'email', telefon: 'phone', plz: 'zip', zahl: 'integer', betrag: 'currency', uhrzeit: 'time' };
+        const feld = { ...basis, label: el.beschriftung, required: el.pflicht };
+        if (el.typ === 'textfeld' && DATENTYP[el.datentyp]) feld.dataType = DATENTYP[el.datentyp];
+        return feld;
+      }
     }
   }
 
